@@ -11,7 +11,7 @@ from .text_parser import parse_fitting, parse_text
 
 SNAP_TOLERANCE = 1.0  # 좌표 스냅 허용 오차 (도면 단위)
 BRIDGE_TOLERANCE = 300.0  # 끊긴 배관 끝점을 이어줄 최대 거리 (심볼/밸브 자리)
-TEXT_MATCH_RADIUS = 1500.0  # Edge에 텍스트를 매칭할 최대 거리
+TEXT_MATCH_RADIUS = 2500.0  # Edge에 텍스트를 매칭할 최대 거리 (지시선 감안)
 FITTING_TEXT_RADIUS = 2500.0  # 부속품 텍스트 주기를 Node에 매칭할 최대 거리 (지시선 감안)
 BLOCK_MATCH_RADIUS = 50.0  # Edge/Node에 블록을 매칭할 최대 거리
 

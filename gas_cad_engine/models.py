@@ -66,6 +66,8 @@ class AnalysisResult:
     pressure: float | None
     layers: list[LayerInfo] = field(default_factory=list)
     paths: list[dict] = field(default_factory=list)
+    sections: list[dict] = field(default_factory=list)
+    pressure_loss: dict | None = None
     endpoints: list[str] = field(default_factory=list)
     branches: list[str] = field(default_factory=list)
     nodes: list[dict] = field(default_factory=list)

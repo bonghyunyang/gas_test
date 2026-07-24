@@ -14,7 +14,9 @@ from .entities import analyze_layers, extract_entities
 from .flow import build_flow_paths, find_branches, find_endpoints, find_start_node
 from .graph_builder import build_graph
 from .models import AnalysisResult
+from .pressure import compute_pressure_loss
 from .reader import read_drawing
+from .sections import build_sections
 from .text_parser import parse_pressure
 
 
@@ -51,6 +53,9 @@ def analyze_file(
     path: str | Path,
     pipe_layers: set[str] | None = None,
     bridge_tolerance: float | None = None,
+    flow_m3h: float | None = None,
+    sg: float = 0.62,
+    unit_scale: float = 0.001,
 ) -> AnalysisResult:
     """DWG/DXF 한 장을 분석하여 AnalysisResult를 반환한다.
 
@@ -113,6 +118,29 @@ def analyze_file(
     branches = find_branches(g)
     flow_paths = build_flow_paths(g, start_node, endpoints)
 
+    # 흐름 기준 구간 생성 (재질/구경 변경점, 유량 감소 포인트 기준)
+    sections = build_sections(g, start_node, endpoints)
+    pressure_loss = None
+    if flow_m3h is not None:
+        pressure_loss = compute_pressure_loss(
+            sections, flow_m3h, sg=sg, unit_scale=unit_scale
+        )
+    section_rows = [
+        {
+            "seq": s.seq,
+            "from": s.from_node,
+            "to": s.to_node,
+            "material": s.material,
+            "diameter": s.diameter,
+            "length": round(s.length, 2),
+            "fittings": s.fittings,
+            "flow_reduced": s.flow_reduced,
+            "flow_m3h": s.flow,
+            "pressure_loss_kpa": s.pressure_loss,
+        }
+        for s in sections
+    ]
+
     if not endpoints:
         warnings.append("종점(degree 1 Node)을 찾지 못했습니다.")
 
@@ -129,6 +157,8 @@ def analyze_file(
         pressure=pressure,
         layers=layers,
         paths=_collect_edge_rows(g, flow_paths),
+        sections=section_rows,
+        pressure_loss=pressure_loss,
         endpoints=[_node_name(n) for n in endpoints],
         branches=[_node_name(n) for n in branches],
         nodes=[

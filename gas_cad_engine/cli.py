@@ -69,6 +69,24 @@ def main(argv: list[str] | None = None) -> int:
         help="끊긴 배관 끝점을 이어줄 최대 거리 (도면 단위, 기본 300)",
     )
     parser.add_argument(
+        "--flow",
+        type=float,
+        default=None,
+        help="시점 유량 (m³/h). 지정하면 폴 공식으로 압력손실을 계산",
+    )
+    parser.add_argument(
+        "--sg",
+        type=float,
+        default=0.62,
+        help="가스 비중 (기본 0.62=LNG, LPG는 1.5~1.7)",
+    )
+    parser.add_argument(
+        "--unit-scale",
+        type=float,
+        default=0.001,
+        help="도면 단위→m 변환 계수 (mm 도면=0.001, 기본값)",
+    )
+    parser.add_argument(
         "--inspect",
         action="store_true",
         help="분석 대신 도면 구조(레이어/텍스트/블록)를 요약 출력",
@@ -90,7 +108,12 @@ def main(argv: list[str] | None = None) -> int:
 
     t0 = time.time()
     result = analyze_file(
-        src, pipe_layers=pipe_layers, bridge_tolerance=args.bridge
+        src,
+        pipe_layers=pipe_layers,
+        bridge_tolerance=args.bridge,
+        flow_m3h=args.flow,
+        sg=args.sg,
+        unit_scale=args.unit_scale,
     )
     elapsed = time.time() - t0
 

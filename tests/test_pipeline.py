@@ -71,8 +71,28 @@ def test_outputs(result, tmp_path):
     assert data["pressure"] == 2.3
     assert len(data["paths"]) == 3
     rows = list(csv.reader(cp.open(encoding="utf-8-sig")))
-    assert rows[0] == ["순번", "From", "To", "재질", "구경", "길이", "분기"]
-    assert len(rows) == 4
+    assert rows[0][:6] == ["순번", "From", "To", "재질", "구경", "길이"]
+    assert len(rows) >= 4
+
+
+def test_sections(result):
+    # 샘플: 계량기 → Tee(분기) 이후 50A/25A 구간 → 종점 2개 = 3개 구간
+    assert len(result.sections) == 3
+    first = result.sections[0]
+    assert first["material"] == "SGP"
+    assert first["diameter"] == "50A"
+    # Tee 노드에서 유량 감소 표시
+    assert any(s["flow_reduced"] for s in result.sections)
+
+
+def test_pressure_loss_calculation():
+    from gas_cad_engine.pressure import pole_loss_kpa
+
+    # 폴 공식 검증: Q=2.4m³/h, 20A(안지름 21.9mm), L=10m, S=0.62
+    loss = pole_loss_kpa(2.4, "20A", 10.0, 0.62)
+    # H = 2.4² * 0.62 * 10 / (0.707² * 2.19⁵) = 1.4235 mmH2O ≈ 0.01396 kPa
+    assert loss is not None
+    assert abs(loss - 0.014) < 0.002
 
 
 @pytest.mark.parametrize(

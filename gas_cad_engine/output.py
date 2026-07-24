@@ -19,6 +19,8 @@ def result_to_json_dict(result: AnalysisResult) -> dict:
             for l in result.layers
         ],
         "paths": result.paths,
+        "sections": result.sections,
+        "pressure_loss": result.pressure_loss,
         "endpoints": result.endpoints,
         "branches": result.branches,
         "nodes": result.nodes,
@@ -36,10 +38,38 @@ def write_json(result: AnalysisResult, path: str | Path) -> Path:
 
 
 def write_csv(result: AnalysisResult, path: str | Path) -> Path:
-    """|순번|From|To|재질|구경|길이|분기| 형식의 CSV를 출력한다."""
+    """흐름 구간 기준 CSV. 구간(sections)이 있으면 구간을, 없으면 조각(paths)을 쓴다."""
     path = Path(path)
     with path.open("w", newline="", encoding="utf-8-sig") as f:
         writer = csv.writer(f)
+        if result.sections:
+            writer.writerow(
+                ["순번", "From", "To", "재질", "구경", "길이", "유량감소",
+                 "유량(m3/h)", "압력손실(kPa)"]
+            )
+            for s in result.sections:
+                writer.writerow(
+                    [
+                        s["seq"],
+                        s["from"],
+                        s["to"],
+                        s.get("material") or "",
+                        s.get("diameter") or "",
+                        s.get("length", ""),
+                        "Y" if s.get("flow_reduced") else "",
+                        s.get("flow_m3h") if s.get("flow_m3h") is not None else "",
+                        s.get("pressure_loss_kpa")
+                        if s.get("pressure_loss_kpa") is not None
+                        else "",
+                    ]
+                )
+            if result.pressure_loss:
+                writer.writerow([])
+                writer.writerow(
+                    ["합계", "", "", "", "", "", "", "",
+                     result.pressure_loss["total_loss_kpa"]]
+                )
+            return path
         writer.writerow(["순번", "From", "To", "재질", "구경", "길이", "분기"])
         branch_set = set(result.branches)
         for i, seg in enumerate(result.paths, start=1):
