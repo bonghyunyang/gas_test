@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import sys
 import time
 from pathlib import Path
@@ -91,6 +92,12 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="분석 대신 도면 구조(레이어/텍스트/블록)를 요약 출력",
     )
+    parser.add_argument(
+        "-q",
+        "--quiet",
+        action="store_true",
+        help="분석 과정 로그를 콘솔에 출력하지 않음 (로그 파일에는 항상 저장)",
+    )
     args = parser.parse_args(argv)
 
     src = Path(args.file)
@@ -105,6 +112,19 @@ def main(argv: list[str] | None = None) -> int:
         if args.pipe_layers
         else None
     )
+
+    # 분석 과정 로그: 콘솔(stderr) + 로그 파일 동시 기록
+    log_path = outdir / f"{src.stem}_analysis.log"
+    logger = logging.getLogger("gas_cad_engine")
+    logger.setLevel(logging.INFO)
+    logger.handlers.clear()
+    file_handler = logging.FileHandler(log_path, mode="w", encoding="utf-8")
+    file_handler.setFormatter(logging.Formatter("%(message)s"))
+    logger.addHandler(file_handler)
+    if not args.quiet:
+        console = logging.StreamHandler(sys.stderr)
+        console.setFormatter(logging.Formatter("%(message)s"))
+        logger.addHandler(console)
 
     t0 = time.time()
     result = analyze_file(
@@ -124,6 +144,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"\n분석 시간: {elapsed:.2f}초", file=sys.stderr)
     print(f"JSON: {json_path}", file=sys.stderr)
     print(f"CSV : {csv_path}", file=sys.stderr)
+    print(f"로그: {log_path}", file=sys.stderr)
     for w in result.warnings:
         print(f"경고: {w}", file=sys.stderr)
     return 0

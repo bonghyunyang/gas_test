@@ -46,8 +46,8 @@ def test_edge_attributes(result):
     diameters = {p["diameter"] for p in result.paths}
     assert materials == {"SGP", "PE"}
     assert diameters == {"50A", "25A"}
-    # 텍스트 길이(L=5.0 등)가 기하 길이(5000)보다 우선 적용됨
-    assert all(p["length"] in (5.0, 4.0) for p in result.paths)
+    # 텍스트 길이(L=5.0 등, m)가 기하 길이(5000 도면단위)보다 우선 적용됨
+    assert all(p["length_m"] in (5.0, 4.0) for p in result.paths)
 
 
 def test_fittings_detected(result):
@@ -71,7 +71,7 @@ def test_outputs(result, tmp_path):
     assert data["pressure"] == 2.3
     assert len(data["paths"]) == 3
     rows = list(csv.reader(cp.open(encoding="utf-8-sig")))
-    assert rows[0][:6] == ["순번", "From", "To", "재질", "구경", "길이"]
+    assert rows[0][:6] == ["순번", "From", "To", "재질", "구경", "길이(m)"]
     assert len(rows) >= 4
 
 

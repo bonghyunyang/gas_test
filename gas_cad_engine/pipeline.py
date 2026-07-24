@@ -6,17 +6,27 @@ DWG/DXF → Reader → Layer/Entity 분석 → Text/Block 파싱
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import networkx as nx
 
+log = logging.getLogger("gas_cad_engine.pipeline")
+
 from .entities import analyze_layers, extract_entities
-from .flow import build_flow_paths, find_branches, find_endpoints, find_start_node
+from .flow import (
+    build_flow_paths,
+    find_branches,
+    find_endpoints,
+    find_start_node,
+    prune_future_branches,
+    refine_start_to_supply,
+)
 from .graph_builder import build_graph
 from .models import AnalysisResult
 from .pressure import compute_pressure_loss
 from .reader import read_drawing
-from .sections import build_sections
+from .sections import build_sections, edge_length_m, has_piece_lengths
 from .text_parser import parse_pressure
 
 
@@ -24,7 +34,9 @@ def _node_name(n: int) -> str:
     return f"N{n + 1}"
 
 
-def _collect_edge_rows(g: nx.Graph, paths: list[list[int]]) -> list[dict]:
+def _collect_edge_rows(
+    g: nx.Graph, paths: list[list[int]], unit_scale: float, annotated: bool
+) -> list[dict]:
     """경로들을 중복 없는 구간(Edge) 목록으로 변환한다."""
     seen: set[frozenset] = set()
     rows: list[dict] = []
@@ -42,7 +54,10 @@ def _collect_edge_rows(g: nx.Graph, paths: list[list[int]]) -> list[dict]:
                     "to": _node_name(v),
                     "material": data.get("material"),
                     "diameter": data.get("diameter"),
-                    "length": round(data.get("text_length") or data["length"], 2),
+                    # m 단위 실연장 (주기 기반 도면은 주기 합, 아니면 기하 환산)
+                    "length_m": round(
+                        edge_length_m(data, unit_scale, annotated), 2
+                    ),
                     "fittings": fittings,
                 }
             )
@@ -63,10 +78,16 @@ def analyze_file(
     bridge_tolerance: 끊긴 배관 끝점을 이어줄 최대 거리 (미지정 시 기본값)
     """
     path = Path(path)
+    log.info("=== 1단계: 도면 읽기 — %s ===", path.name)
     doc = read_drawing(path)
 
     layers = analyze_layers(doc)
     segments, texts, blocks = extract_entities(doc)
+    log.info(
+        "도면에서 추출: 레이어 %d개, 선분 %d개, 텍스트 %d개, 블록 %d개",
+        len(layers), len(segments), len(texts), len(blocks),
+    )
+    log.info("=== 2단계: 배관 네트워크(그래프) 생성 ===")
 
     warnings: list[str] = []
     kwargs = {"pipe_layers": pipe_layers}
@@ -88,10 +109,12 @@ def analyze_file(
         p = parse_pressure(item.text)
         if p is not None:
             pressure = p
+            log.info("공급압력 텍스트 인식: '%s' → %.2f kPa", item.text.strip(), p)
             break
     if pressure is None:
         warnings.append("공급압력 텍스트를 찾지 못했습니다.")
 
+    log.info("=== 3단계: 시점(가스 인입점) 인식 ===")
     start_node, start_label = find_start_node(g, blocks, texts)
 
     # 시점이 속한 연결요소만 분석 대상으로 삼는다
@@ -114,17 +137,41 @@ def analyze_file(
             "(범례/주기 등으로 추정)."
         )
 
+    # 미시공(추후설치/PLUG) 분기 제외
+    warnings.extend(prune_future_branches(g, texts))
+
+    # 시점 힌트(계량기 등)가 배관 중간이면 실제 가스 인입점(공급측 끝점)으로 이동
+    start_node, start_label = refine_start_to_supply(g, start_node, start_label)
+
     endpoints = find_endpoints(g, start_node)
     branches = find_branches(g)
     flow_paths = build_flow_paths(g, start_node, endpoints)
+    log.info(
+        "종점 %d개: %s / 분기점 %d개: %s",
+        len(endpoints), ", ".join(_node_name(n) for n in endpoints) or "없음",
+        len(branches), ", ".join(_node_name(n) for n in branches) or "없음",
+    )
 
     # 흐름 기준 구간 생성 (재질/구경 변경점, 유량 감소 포인트 기준)
-    sections = build_sections(g, start_node, endpoints)
+    log.info(
+        "=== 4단계: 흐름 기준 구간 생성 — 시점 %s에서 출발 ===", _node_name(start_node)
+    )
+    log.info(
+        "구간 절단 기준: ① 재질/구경이 실제로 바뀌는 지점 ② 분기점(연결 3개 이상)/TEE "
+        "③ 레듀샤·T-F 등 구경 변경 부속 ④ 종점"
+    )
+    sections = build_sections(g, start_node, endpoints, unit_scale=unit_scale)
+    log.info("=== 결과: 구간 %d개 생성 (길이는 m 단위 실연장) ===", len(sections))
+    for s in sections:
+        log.info(
+            "  구간 %d: %s→%s  %s %s  길이 %.2f m%s",
+            s.seq, s.from_node, s.to_node,
+            s.material or "재질?", s.diameter or "구경?", s.length,
+            "  (유량 감소 지점에서 종료)" if s.flow_reduced else "",
+        )
     pressure_loss = None
     if flow_m3h is not None:
-        pressure_loss = compute_pressure_loss(
-            sections, flow_m3h, sg=sg, unit_scale=unit_scale
-        )
+        pressure_loss = compute_pressure_loss(sections, flow_m3h, sg=sg)
     section_rows = [
         {
             "seq": s.seq,
@@ -132,7 +179,7 @@ def analyze_file(
             "to": s.to_node,
             "material": s.material,
             "diameter": s.diameter,
-            "length": round(s.length, 2),
+            "length_m": round(s.length, 2),
             "fittings": s.fittings,
             "flow_reduced": s.flow_reduced,
             "flow_m3h": s.flow,
@@ -156,7 +203,7 @@ def analyze_file(
         start=start_label,
         pressure=pressure,
         layers=layers,
-        paths=_collect_edge_rows(g, flow_paths),
+        paths=_collect_edge_rows(g, flow_paths, unit_scale, has_piece_lengths(g)),
         sections=section_rows,
         pressure_loss=pressure_loss,
         endpoints=[_node_name(n) for n in endpoints],

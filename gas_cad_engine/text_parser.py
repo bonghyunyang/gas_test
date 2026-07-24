@@ -40,6 +40,26 @@ def parse_fitting(text: str) -> str | None:
 # 길이: L=12.3, L:12.3 (명시적 표기만 — "1.0m" 같은 주기 오매칭 방지)
 RE_LENGTH = re.compile(r"L\s*[=:]\s*([\d.]+)", re.I)
 
+# 배관 조각별 길이 주기: '0.3', '1.3m' 처럼 숫자만 적힌 텍스트 (단위: m).
+# 계통도는 축척대로 그려지지 않으므로 이 주기가 실연장의 근거가 된다.
+RE_PIECE_LENGTH = re.compile(r"^\s*([\d.]+)\s*m?\s*$", re.I)
+PIECE_LENGTH_MIN_M = 0.05  # 이 범위를 벗어나면 길이 주기가 아닌 것으로 간주
+PIECE_LENGTH_MAX_M = 99.0  # (동호수 '101', 도면번호 '01' 등 오인 방지)
+
+
+def parse_piece_length(text: str) -> float | None:
+    """숫자만 적힌 배관 조각 길이 주기(m)를 인식한다."""
+    m = RE_PIECE_LENGTH.match(text)
+    if not m:
+        return None
+    try:
+        value = float(m.group(1))
+    except ValueError:
+        return None
+    if not (PIECE_LENGTH_MIN_M <= value <= PIECE_LENGTH_MAX_M):
+        return None
+    return value
+
 # 압력: 2.3kPa, P=2.3, 공급압력 2.3
 RE_PRESSURE = re.compile(
     r"(?:P\s*[=:]\s*([\d.]+)|([\d.]+)\s*(?:kPa|MPa|mmH2O)|(?:공급)?압력\s*[=:]?\s*([\d.]+))",

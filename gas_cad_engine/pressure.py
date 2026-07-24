@@ -60,21 +60,20 @@ def compute_pressure_loss(
     sections: list[Section],
     flow_m3h: float,
     sg: float = 0.62,
-    unit_scale: float = 0.001,
     branch_flow_ratio: float = 0.5,
 ) -> dict:
     """구간 리스트에 압력손실을 채우고 합계를 반환한다.
 
     flow_m3h: 시점 유량. 유량 감소 포인트(분기)를 지날 때마다
     branch_flow_ratio를 곱해 감소시킨다 (기구별 유량이 주어지면 향후 대체).
-    unit_scale: 도면 단위 → m 변환 계수 (mm 도면이면 0.001)
+    구간 길이(Section.length)는 m 단위다.
     """
     flow = flow_m3h
     total = 0.0
     computed = 0
     for sec in sections:
         sec.flow = round(flow, 3)
-        loss = pole_loss_kpa(flow, sec.diameter, sec.length * unit_scale, sg)
+        loss = pole_loss_kpa(flow, sec.diameter, sec.length, sg)
         if loss is not None:
             sec.pressure_loss = round(loss, 6)
             total += loss

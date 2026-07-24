@@ -44,7 +44,7 @@ def write_csv(result: AnalysisResult, path: str | Path) -> Path:
         writer = csv.writer(f)
         if result.sections:
             writer.writerow(
-                ["순번", "From", "To", "재질", "구경", "길이", "유량감소",
+                ["순번", "From", "To", "재질", "구경", "길이(m)", "유량감소",
                  "유량(m3/h)", "압력손실(kPa)"]
             )
             for s in result.sections:
@@ -55,7 +55,7 @@ def write_csv(result: AnalysisResult, path: str | Path) -> Path:
                         s["to"],
                         s.get("material") or "",
                         s.get("diameter") or "",
-                        s.get("length", ""),
+                        s.get("length_m", ""),
                         "Y" if s.get("flow_reduced") else "",
                         s.get("flow_m3h") if s.get("flow_m3h") is not None else "",
                         s.get("pressure_loss_kpa")
@@ -70,7 +70,7 @@ def write_csv(result: AnalysisResult, path: str | Path) -> Path:
                      result.pressure_loss["total_loss_kpa"]]
                 )
             return path
-        writer.writerow(["순번", "From", "To", "재질", "구경", "길이", "분기"])
+        writer.writerow(["순번", "From", "To", "재질", "구경", "길이(m)", "분기"])
         branch_set = set(result.branches)
         for i, seg in enumerate(result.paths, start=1):
             writer.writerow(
@@ -80,7 +80,7 @@ def write_csv(result: AnalysisResult, path: str | Path) -> Path:
                     seg["to"],
                     seg.get("material") or "",
                     seg.get("diameter") or "",
-                    seg.get("length", ""),
+                    seg.get("length_m", ""),
                     "Y" if seg["to"] in branch_set or seg["from"] in branch_set else "",
                 ]
             )
