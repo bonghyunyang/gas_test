@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.omc/
+output/
+drawings/
+tests/sample_gas.dxf
+.DS_Store
+*.dwg
