@@ -7,11 +7,12 @@ import math
 import networkx as nx
 
 from .models import BlockItem, Segment, TextItem
-from .text_parser import parse_text
+from .text_parser import parse_fitting, parse_text
 
 SNAP_TOLERANCE = 1.0  # 좌표 스냅 허용 오차 (도면 단위)
 BRIDGE_TOLERANCE = 300.0  # 끊긴 배관 끝점을 이어줄 최대 거리 (심볼/밸브 자리)
-TEXT_MATCH_RADIUS = 500.0  # Edge에 텍스트를 매칭할 최대 거리
+TEXT_MATCH_RADIUS = 1500.0  # Edge에 텍스트를 매칭할 최대 거리
+FITTING_TEXT_RADIUS = 2500.0  # 부속품 텍스트 주기를 Node에 매칭할 최대 거리 (지시선 감안)
 BLOCK_MATCH_RADIUS = 50.0  # Edge/Node에 블록을 매칭할 최대 거리
 
 # 배관 레이어로 간주할 이름 패턴 (없으면 전체 레이어 사용)
@@ -97,9 +98,25 @@ def build_graph(
 
     _bridge_gaps(g, bridge_tolerance)
     _attach_blocks(g, blocks)
+    _attach_fitting_texts(g, texts)
     _simplify(g)
     _attach_texts(g, texts)
     return g
+
+
+def _attach_fitting_texts(g: nx.Graph, texts: list[TextItem]) -> None:
+    """텍스트로 표기된 부속품(B/V, RED, TEE 등)을 가장 가까운 Node에 매칭한다."""
+    for item in texts:
+        kind = parse_fitting(item.text)
+        if kind is None:
+            continue
+        best_node, best_dist = None, FITTING_TEXT_RADIUS
+        for n in g.nodes:
+            d = math.dist((item.x, item.y), (g.nodes[n]["x"], g.nodes[n]["y"]))
+            if d < best_dist:
+                best_node, best_dist = n, d
+        if best_node is not None and kind not in g.nodes[best_node]["fittings"]:
+            g.nodes[best_node]["fittings"].append(kind)
 
 
 COLLINEAR_ANGLE_DEG = 30.0  # 이 각도 이내 꺾임은 직선으로 간주하여 병합

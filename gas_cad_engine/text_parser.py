@@ -9,17 +9,36 @@ from .models import PipeAttributes
 # 구경: 50A, DN50, Ø50, 25mm
 RE_DIAMETER = re.compile(r"(?:DN\s*(\d+)|(\d+)\s*A\b|[ØΦφ]\s*(\d+)|(\d+)\s*mm)", re.I)
 
-# 재질 사전
+# 재질 사전 (KS 표준번호 포함: KS D 3631 = 연료가스 배관용 탄소강관,
+# KS M 3514 = 가스용 폴리에틸렌관)
 MATERIALS = {
-    "SGP": ["SGP", "백관", "흑관", "강관", "탄소강"],
-    "PE": ["PE", "PE관", "폴리에틸렌"],
+    "SGP": ["SGP", "백관", "흑관", "강관", "탄소강", "KS D 3631", "KSD3631"],
+    "PE": ["PE", "PE관", "폴리에틸렌", "KS M 3514", "KSM3514"],
     "SUS": ["SUS", "스테인리스", "스텐"],
     "PLP": ["PLP", "피복강관"],
     "동관": ["동관", "COPPER", "CU"],
 }
 
-# 길이: L=12.3, L:12.3, 12.3m
-RE_LENGTH = re.compile(r"L\s*[=:]\s*([\d.]+)|([\d.]+)\s*m\b", re.I)
+# 텍스트로 표기되는 부속품 (블록이 아닌 문자 주기)
+FITTING_TEXTS = [
+    (re.compile(r"\bB/?V\b|볼\s*밸브|\bVALVE\b", re.I), "VALVE"),
+    (re.compile(r"\bRED\b|레듀샤|레듀서|REDUCER", re.I), "REDUCER"),
+    (re.compile(r"\bTEE\b|\b티\b", re.I), "TEE"),
+    (re.compile(r"\bT/?F\b", re.I), "TF"),  # Transition Fitting (PE↔강관)
+    (re.compile(r"\bELBOW\b|엘보", re.I), "ELBOW"),
+    (re.compile(r"계량기|가스미터|\bMETER\b", re.I), "METER"),
+]
+
+
+def parse_fitting(text: str) -> str | None:
+    """텍스트 주기에서 부속품 종류를 인식한다."""
+    for pattern, kind in FITTING_TEXTS:
+        if pattern.search(text):
+            return kind
+    return None
+
+# 길이: L=12.3, L:12.3 (명시적 표기만 — "1.0m" 같은 주기 오매칭 방지)
+RE_LENGTH = re.compile(r"L\s*[=:]\s*([\d.]+)", re.I)
 
 # 압력: 2.3kPa, P=2.3, 공급압력 2.3
 RE_PRESSURE = re.compile(
@@ -49,9 +68,8 @@ def parse_length(text: str) -> float | None:
     m = RE_LENGTH.search(text)
     if not m:
         return None
-    value = next(g for g in m.groups() if g)
     try:
-        return float(value)
+        return float(m.group(1))
     except ValueError:
         return None
 
